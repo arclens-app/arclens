@@ -5,7 +5,7 @@ import ArcLayout from "@/components/ArcLayout"
 import { WalletAvatar } from "@/components/WalletAvatar"
 import { useArcStore } from "@/store/arc"
 import { TYPE_META, getTypeMeta } from "@/lib/campaignTypes"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 interface Campaign {
   id: number
@@ -66,9 +66,8 @@ const RANK_COLORS = ["#6b7da8", "#1a56ff", "#00b87a", "#c08828", "#ec4899"]
 
 function imgSrc(url: string | null) {
   if (!url) return null
-  // Vercel Blob URLs are clean CDN links not blocked by ad-blockers — serve
-  // them directly and skip the proxy round-trip. Only legacy imgbb needs it.
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  // Blob is locked until its files are moved, so show the fallback instead.
+  if (isLockedBlob(url)) return null
   return imageSrc(url)
 }
 

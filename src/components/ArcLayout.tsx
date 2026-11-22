@@ -6,6 +6,7 @@ import ArcLensAI from "@/components/ArcLensAI"
 import WalletPanel from "@/components/WalletPanel"
 import { ADD_CHAIN_PARAMS, ARC_CHAIN_ID, ARC_CHAIN_NAME, ARC_EXPLORER_URL } from "@/lib/constants"
 import { pollWhileVisible } from "@/lib/pollWhileVisible"
+import { isLockedBlob } from "@/lib/imageSrc"
 
 const NAV = [
   { section: "", items: [
@@ -855,7 +856,7 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
                 onMouseLeave={e => (e.currentTarget.style.borderColor = builderProfile?.claimed ? "rgba(0,184,122,0.15)" : "rgba(26,86,255,0.12)")}
               >
                 <img
-                  src={builderProfile?.avatar_url || `https://api.dicebear.com/9.x/identicon/svg?seed=${walletAddr}&backgroundColor=0e1224&radius=50`}
+                  src={(!isLockedBlob(builderProfile?.avatar_url) && builderProfile?.avatar_url) || `https://api.dicebear.com/9.x/identicon/svg?seed=${walletAddr}&backgroundColor=0e1224&radius=50`}
                   onError={e => { (e.target as HTMLImageElement).src = `https://api.dicebear.com/9.x/identicon/svg?seed=${walletAddr}&backgroundColor=0e1224&radius=50` }}
                   alt="avatar"
                   style={{ width: "26px", height: "26px", borderRadius: "50%", border: "1px solid " + bdr, background: "var(--surf2,#0e1224)", flexShrink: 0 }}

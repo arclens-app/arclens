@@ -11,7 +11,6 @@ export async function GET(req: NextRequest) {
   const allowed = [
     "i.ibb.co",
     "ibb.co",
-    "blob.vercel-storage.com",
     "assets.coingecko.com",
     "arclens.app",
     "logo.clearbit.com",

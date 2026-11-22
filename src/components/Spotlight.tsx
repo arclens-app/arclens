@@ -17,6 +17,7 @@
 // Fit preview: add ?spotlightPreview=1 to render a sample with no live content.
 
 import { useEffect, useRef, useState } from "react"
+import { isLockedBlob } from "@/lib/imageSrc"
 
 export interface SpotlightItem {
   id?: number | string
@@ -101,7 +102,7 @@ export function SpotlightCard({ item, static: isStatic, editable, onPosChange }:
       <div className="spot-glow" style={{ position: "absolute", inset: 0, background: `radial-gradient(60% 120% at 85% 0%, ${accent}26, transparent 60%)`, pointerEvents: "none", animation: isStatic ? "none" : undefined }} />
       <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: "2px", background: `linear-gradient(90deg, ${accent}, ${accent}55 45%, transparent)` }} />
 
-      {item.image_url && (
+      {item.image_url && !isLockedBlob(item.image_url) && (
         <div className="spot-img" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp}
           style={{ position: "absolute", top: 0, right: 0, bottom: 0, width: "44%", maxWidth: "520px", overflow: "hidden", animation: isStatic ? "none" : undefined, cursor: editable ? "grab" : undefined, touchAction: editable ? "none" : undefined }}>
           <img src={item.image_url} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: item.image_pos || "right center" }} />
@@ -111,7 +112,7 @@ export function SpotlightCard({ item, static: isStatic, editable, onPosChange }:
       )}
 
       {/* Mobile-only: image becomes a header strip on top, content below. */}
-      {item.image_url && (
+      {item.image_url && !isLockedBlob(item.image_url) && (
         <div className="spot-img-mobile" style={{ width: "100%", height: "108px", overflow: "hidden" }}>
           <img src={item.image_url} alt="" draggable={false} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: item.image_pos || "center" }} />
         </div>

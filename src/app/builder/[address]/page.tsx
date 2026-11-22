@@ -4,7 +4,7 @@ import { useParams } from "next/navigation"
 import ArcLayout from "@/components/ArcLayout"
 import { useArcStore } from "@/store/arc"
 import { detectWallets } from "@/context/web3modal"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 import { linkify } from "@/components/Linkify"
 import { ARC_EXPLORER_URL } from "@/lib/constants"
 
@@ -58,7 +58,7 @@ function dicebear(address: string) {
 function proxiedAvatar(url: string | null | undefined): string | null {
   if (!url) return null
   if (url.startsWith("blob:") || url.startsWith("data:")) return url
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  if (isLockedBlob(url)) return null
   return imageSrc(url)
 }
 
@@ -635,8 +635,8 @@ export default function BuilderPage() {
                       style={{ display: "flex", alignItems: "center", gap: "12px", padding: "14px", background: surf2, borderRadius: "10px", textDecoration: "none", border: "1px solid " + bdr, transition: "border-color .12s" }}
                       onMouseEnter={e => e.currentTarget.style.borderColor = "rgba(26,86,255,0.3)"}
                       onMouseLeave={e => e.currentTarget.style.borderColor = bdr}>
-                      {p.logo_url ? (
-                        <img src={p.logo_url} alt={p.name} style={{ width: "36px", height: "36px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }} onError={e => { (e.target as HTMLImageElement).style.display = "none" }} />
+                      {p.logo_url && !isLockedBlob(p.logo_url) ? (
+                        <img src={imageSrc(p.logo_url)} alt={p.name} style={{ width: "36px", height: "36px", borderRadius: "8px", objectFit: "cover", flexShrink: 0 }} onError={e => { (e.target as HTMLImageElement).style.display = "none" }} />
                       ) : (
                         <div style={{ width: "36px", height: "36px", borderRadius: "8px", background: "rgba(26,86,255,0.1)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "16px", flexShrink: 0, color: "#8aaeff" }}>◎</div>
                       )}

@@ -7,7 +7,7 @@ import { trustBadge } from "@/lib/trustBadge"
 import { safeExternalUrl } from "@/lib/submissionGuards"
 import Spotlight from "@/components/Spotlight"
 import AgentSubmitPanel from "@/components/AgentSubmitPanel"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 import { ARC_EXPLORER_URL } from "@/lib/constants"
 
 interface Project {
@@ -84,7 +84,7 @@ interface TrendingProject {
 
 function imgSrc(url: string | null): string | null {
   if (!url) return null
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  if (isLockedBlob(url)) return null
   return imageSrc(url)
 }
 

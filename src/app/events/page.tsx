@@ -1,7 +1,7 @@
 "use client"
 import { useEffect, useState, useRef } from "react"
 import ArcLayout from "@/components/ArcLayout"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 interface Event {
   id: number | string
@@ -26,7 +26,7 @@ interface Event {
 
 function imgSrc(url: string | null): string | null {
   if (!url) return null
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  if (isLockedBlob(url)) return null
   return imageSrc(url)
 }
 

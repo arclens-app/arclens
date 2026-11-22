@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react"
 import ArcLayout from "@/components/ArcLayout"
 import { ARC_CHAIN_NAME } from "@/lib/constants"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 interface Builder {
   address: string
@@ -27,7 +27,7 @@ function dicebear(address: string) {
 function proxiedAvatar(url: string | null | undefined, fallbackAddress: string): string {
   if (!url) return dicebear(fallbackAddress)
   if (url.startsWith("blob:") || url.startsWith("data:")) return url
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  if (isLockedBlob(url)) return dicebear(fallbackAddress)
   return imageSrc(url)
 }
 

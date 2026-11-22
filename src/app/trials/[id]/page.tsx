@@ -1156,7 +1156,7 @@ export default function CampaignDetailPage() {
                                   </div>
                                   {hasImage ? (
                                     <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-                                      <img src={/\.blob\.vercel-storage\.com\//i.test(value) ? value : imageSrc(value)}
+                                      <img src={imageSrc(value)}
                                         alt="proof"
                                         style={{ width: 96, height: 72, objectFit: "cover", borderRadius: 6, border: "1px solid var(--bdr,rgba(255,255,255,0.06))" }} />
                                       <div style={{ flex: 1, minWidth: 0 }}>

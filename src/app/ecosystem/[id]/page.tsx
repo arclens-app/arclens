@@ -9,11 +9,11 @@ import { safeExternalUrl } from "@/lib/submissionGuards"
 import { linkify } from "@/components/Linkify"
 import AskLens from "@/components/AskLens"
 import { ARC_CHAIN_NAME, ARC_EXPLORER_URL } from "@/lib/constants"
-import { imageSrc } from "@/lib/imageSrc"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 function imgSrc(url: string | null): string | null {
   if (!url) return null
-  if (/\.blob\.vercel-storage\.com\//i.test(url)) return url
+  if (isLockedBlob(url)) return null
   return imageSrc(url)
 }
 
