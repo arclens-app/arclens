@@ -4,9 +4,9 @@ import { getPool } from "@/lib/dbPool"
 const pool = getPool()
 const BASE = process.env.NEXT_PUBLIC_BASE_URL || "https://arclenz.xyz"
 
-// Cached for a day so share previews and crawlers don't re-query the database on every
+// Cached for a week so share previews and crawlers don't re-query the database on every
 // visit. Admin changes refresh it straight away (see revalidatePath in /api/admin)
-export const revalidate = 86400
+export const revalidate = 604800
 export async function generateStaticParams() { return [] }
 
 // Per-builder share preview: a shared /builder/<address> link shows the builder's

@@ -8,8 +8,8 @@ import { getPool } from "@/lib/dbPool"
 import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 export const runtime = "nodejs"
-// Drawn once a day per listing instead of on every share or crawl
-export const revalidate = 86400
+// Drawn once a week per listing instead of on every share or crawl
+export const revalidate = 604800
 export async function generateStaticParams() { return [] }
 export const alt = "Builder on ArcLens"
 export const size = { width: 1200, height: 630 }

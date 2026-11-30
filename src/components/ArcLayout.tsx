@@ -5,7 +5,6 @@ import { detectWallets, EIP6963Provider } from "@/context/web3modal"
 import ArcLensAI from "@/components/ArcLensAI"
 import WalletPanel from "@/components/WalletPanel"
 import { ADD_CHAIN_PARAMS, ARC_CHAIN_ID, ARC_CHAIN_NAME, ARC_EXPLORER_URL } from "@/lib/constants"
-import { pollWhileVisible } from "@/lib/pollWhileVisible"
 import { isLockedBlob } from "@/lib/imageSrc"
 
 const NAV = [
@@ -37,9 +36,9 @@ const TAG_STYLE: Record<string, { bg: string; color: string; border: string }> =
 export default function ArcLayout({ children, active, lockDark }: { children: React.ReactNode; active?: string; lockDark?: boolean }) {
   const [mounted, setMounted]         = useState(false)
   const [dark, setDark]               = useState(true)
-  const [blockNum, setBlockNum]       = useState("")
-  const [gas, setGas]                 = useState("")
-  const [connected, setConnected]     = useState(false)
+  // The header no longer polls the network (the explorer was retired), so the
+  // Live mark is static.
+  const connected = true
   const [searchQ, setSearchQ]         = useState("")
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [copied, setCopied]           = useState(false)
@@ -616,25 +615,6 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
 
   useEffect(() => {
     if (!mounted) return
-    async function fetchStats() {
-      try {
-        const response = await fetch("/api/arc-status")
-        const data = await response.json()
-        if (!response.ok || !Number.isSafeInteger(data.blockNumber) || !data.gasPriceWei) {
-          throw new Error(data.error || "Arc status unavailable")
-        }
-        const gwei = Number(data.gasPriceWei) / 1e9
-        setBlockNum(Number(data.blockNumber).toLocaleString())
-        setGas("$" + (gwei * 46000 * 1e-9).toFixed(4))
-        setConnected(true)
-      } catch { setConnected(false) }
-    }
-    fetchStats()
-    return pollWhileVisible(fetchStats, 120000)
-  }, [mounted])
-
-  useEffect(() => {
-    if (!mounted) return
     const d = lockDark || dark   // homepage locks dark regardless of the toggle
     document.documentElement.style.setProperty("--bg",    d ? "#060812" : "#f0f2f8")
     document.documentElement.style.setProperty("--surf",  d ? "#0a0e1a" : "#ffffff")
@@ -941,16 +921,6 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
           </form>
 
           <div style={{ flex: 1 }} />
-
-          {/* BLOCK + GAS — hide on very small screens */}
-          <div style={{ display: "flex", alignItems: "center", gap: "12px", flexShrink: 0 }}>
-            <div className="hide-sm" style={{ fontSize: "11px", fontFamily: mono, color: t3 }}>
-              Block <span style={{ color: "#8aaeff", fontWeight: 500 }}>#{blockNum || "..."}</span>
-            </div>
-            <div className="hide-sm" style={{ fontSize: "11px", fontFamily: mono, color: t3 }}>
-              Gas <span style={{ color: usdc, fontWeight: 500 }}>{gas || "..."}</span>
-            </div>
-          </div>
 
           {/* ADD NETWORK */}
           <button onClick={addNetwork}
