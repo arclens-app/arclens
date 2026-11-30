@@ -2,13 +2,14 @@
 import { useEffect, useState, useRef } from "react"
 import { safeExternalUrl } from "@/lib/submissionGuards"
 import ArcLayout from "@/components/ArcLayout"
-import { ARC_CHAIN_ID, ARC_CHAIN_NAME, ARC_EXPLORER_URL } from "@/lib/constants"
-import { imageSrc } from "@/lib/imageSrc"
+import { ARC_CHAIN_ID, ARC_CHAIN_NAME } from "@/lib/constants"
+import { imageSrc, isLockedBlob } from "@/lib/imageSrc"
 
 interface Project {
   id: number; name: string; tagline: string; category: string; slug?: string
   logo_url: string | null; website: string | null; twitter: string | null
   badge: string | null; featured: boolean
+  live_on_mainnet?: boolean; recognition?: string | null
   lat: number | null; lng: number | null; city?: string; country?: string
 }
 
@@ -336,43 +337,13 @@ function LiveTicker({ items }: { items: string[] }) {
 }
 
 /* ─── BUILDER MARQUEE ────────────────────────────────────────── */
-function BuilderReel({ projects }: { projects: Project[] }) {
-  const trackRef = useRef<HTMLDivElement>(null)
-  if (projects.length === 0) return null
-  const items = [...projects, ...projects]
-  const duration = Math.max(24, projects.length * 3)
-  return (
-    <div style={{ overflow: "hidden", position: "relative" }}
-      onMouseEnter={() => { if (trackRef.current) trackRef.current.style.animationPlayState = "paused" }}
-      onMouseLeave={() => { if (trackRef.current) trackRef.current.style.animationPlayState = "running" }}>
-      <div ref={trackRef} style={{ display: "flex", gap: "0", width: "max-content", animation: `reelScroll ${duration}s linear infinite` }}>
-        {items.map((p, i) => (
-          <a key={i} href={`/ecosystem/${p.slug || p.id}`}
-            style={{ display: "flex", alignItems: "center", gap: "10px", padding: "0 28px", textDecoration: "none", borderRight: "1px solid rgba(255,255,255,0.05)", flexShrink: 0, height: "64px" }}>
-            <div style={{ width: "28px", height: "28px", borderRadius: "50%", overflow: "hidden", background: "rgba(26,86,255,0.1)", border: "1px solid rgba(26,86,255,0.2)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "10px", fontWeight: 700, color: "#8aaeff", flexShrink: 0 }}>
-              {p.logo_url
-                ? <img src={imageSrc(p.logo_url)} alt={p.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={e => (e.currentTarget.style.display = "none")} />
-                : p.name.slice(0, 2).toUpperCase()}
-            </div>
-            <span style={{ fontSize: "12px", color: "#6b7da8", whiteSpace: "nowrap", fontWeight: 500 }}>{p.name}</span>
-            {p.badge === "official" && <span style={{ fontSize: "8px", fontFamily: "'DM Mono',monospace", padding: "1px 5px", borderRadius: "3px", background: "rgba(26,86,255,0.1)", color: "#8aaeff", border: "1px solid rgba(26,86,255,0.2)" }}>OFFICIAL</span>}
-            {p.badge === "verified" && <span style={{ fontSize: "8px", fontFamily: "'DM Mono',monospace", padding: "1px 5px", borderRadius: "3px", background: "rgba(0,184,122,0.08)", color: "#00b87a", border: "1px solid rgba(0,184,122,0.2)" }}>✓</span>}
-          </a>
-        ))}
-      </div>
-    </div>
-  )
-}
-
 /* ─── HOMEPAGE ───────────────────────────────────────────────── */
 export default function HomePage() {
   const [mounted, setMounted]           = useState(false)
   const [isMobile, setIsMobile]         = useState(false)
   const [projects, setProjects]         = useState<Project[]>([])
-  const [blockNum, setBlockNum]         = useState("...")
   const [tps, setTps]                   = useState("...")
   const [gasCost, setGasCost]           = useState("$0.011")
-  const [recentBlocks, setRecentBlocks] = useState<any[]>([])
   // Live finality — average inter-block time over the most recent 5 blocks.
   // Defaults to "—" until the first RPC pass; then becomes a real "Xs" value.
   const [finalityLive, setFinalityLive] = useState("—")
@@ -416,7 +387,6 @@ export default function HomePage() {
           throw new Error(data.error || "Arc status unavailable")
         }
         const gwei = Number(data.gasPriceWei) / 1e9
-        setBlockNum(Number(data.blockNumber).toLocaleString())
         setGasCost("$" + (gwei * 46000 * 1e-9).toFixed(4))
         if (typeof data.transactionsPerSecond === "number" && Number.isFinite(data.transactionsPerSecond)) {
           setTps(data.transactionsPerSecond.toFixed(1))
@@ -425,7 +395,6 @@ export default function HomePage() {
           const seconds = data.averageBlockTimeSeconds
           setFinalityLive(seconds < 10 ? seconds.toFixed(2) + "s" : Math.round(seconds) + "s")
         }
-        setRecentBlocks(Array.isArray(data.recentBlocks) ? data.recentBlocks : [])
       } catch { /* ignore */ }
     }
     load()
@@ -440,17 +409,21 @@ export default function HomePage() {
   const arc         = "#1a56ff"
   const usdc        = "#00b87a"
   const link        = "#8aaeff"
-  const featured    = projects.filter(p => p.featured).slice(0, 3)
-  const builderCnt  = projects.length
-  const cityCnt     = [...new Set(projects.filter((p: any) => p.city).map((p: any) => p.city))].length
+  const listedCnt   = projects.length
+  const mainnet     = projects.filter(p => p.live_on_mainnet)
+  // Six Arc-native mainnet apps (no Arc Partner institutions) with a logo that
+  // loads, in an order that changes daily so every team gets its turn.
+  const day         = Math.floor(Date.now() / 86_400_000)
+  const rank        = (id: number) => { let h = (Number(id) * 2654435761 + day * 40503) >>> 0; h ^= h >>> 15; return Math.imul(h, 2246822519) >>> 0 }
+  const picks       = mainnet.filter(p => p.logo_url && !isLockedBlob(p.logo_url) && p.recognition !== "partner" && p.recognition !== "official")
+    .sort((a, b) => rank(a.id) - rank(b.id)).slice(0, isMobile ? 4 : 6)
 
   const tickers = [
-    `${gasCost} to transfer any USDC amount`,
-    `${tps} transactions per second`,
+    `${mainnet.length} apps live on ${ARC_CHAIN_NAME} mainnet`,
+    `${listedCnt} teams listed on ArcLens`,
+    `${gasCost} to send any amount of USDC`,
     `${finalityLive} average block time`,
-    `${builderCnt} builders live on ${ARC_CHAIN_NAME}`,
     "Gas paid in USDC — not ETH",
-    "Sub-second confirmations, every time",
   ]
 
   return (
@@ -491,12 +464,12 @@ export default function HomePage() {
             </div>
 
             <h1 style={{ fontSize: "clamp(30px,3.8vw,58px)", fontWeight: 800, letterSpacing: "-0.05em", lineHeight: 1.04, color: "#e8ecff", margin: "0 0 22px" }}>
-              Track it. Build on it.<br />
-              <span style={{ color: arc }}>Discover it.</span>
+              Find what&apos;s being built<br />
+              <span style={{ color: arc }}>on Arc.</span>
             </h1>
 
-            <p style={{ fontSize: "14px", color: t2, marginBottom: "12px", lineHeight: 1.75, fontWeight: 300, maxWidth: "400px" }}>
-              ArcLens is the agent-driven intelligence layer for Arc. At its center is Lens AI, the first AI that pays the builders it learns from, on top of the whole ecosystem: live metrics, campaigns, and on-chain trust.
+            <p style={{ fontSize: "15px", color: t2, marginBottom: "12px", lineHeight: 1.75, fontWeight: 300, maxWidth: "420px" }}>
+              ArcLens is the directory for every team, app and builder on Arc. See what&apos;s live on mainnet, who&apos;s behind it, and where to start.
             </p>
 
             <div style={{ fontSize: "13px", color: t2, marginBottom: "36px", fontWeight: 300 }}>
@@ -508,24 +481,16 @@ export default function HomePage() {
                 Ask Lens AI →
               </a>
               <a href="/ecosystem" style={{ display: "inline-flex", alignItems: "center", height: "44px", padding: "0 24px", background: "rgba(255,255,255,0.04)", color: "#e8ecff", fontSize: "13px", fontWeight: 500, borderRadius: "10px", textDecoration: "none", border: "1px solid rgba(255,255,255,0.08)" }}>
-                See Who&apos;s Building
+                Explore projects
               </a>
-            </div>
-
-            <div style={{ marginTop: "44px", paddingTop: "24px", borderTop: "1px solid rgba(255,255,255,0.06)" }}>
-              <div style={{ fontSize: "10px", fontFamily: mono, color: t3, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "6px" }}>Global Builders</div>
-              <div style={{ fontSize: "28px", fontWeight: 800, letterSpacing: "-0.04em", color: "#e8ecff" }}>
-                {builderCnt}
-                <span style={{ fontSize: "13px", color: t2, fontWeight: 400, marginLeft: "8px" }}>projects · {cityCnt} cities</span>
-              </div>
             </div>
           </div>
 
           {/* Scroll hint */}
-          <div style={{ position: "absolute", bottom: "28px", left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", opacity: 0.28, animation: "hfloat 2s ease-in-out infinite", zIndex: 3, pointerEvents: "none" }}>
+          {!isMobile && <div style={{ position: "absolute", bottom: "28px", left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", opacity: 0.28, animation: "hfloat 2s ease-in-out infinite", zIndex: 3, pointerEvents: "none" }}>
             <div style={{ fontSize: "9px", fontFamily: mono, color: t2, letterSpacing: "0.12em" }}>SCROLL</div>
             <div style={{ width: "1px", height: "24px", background: `linear-gradient(to bottom, ${t2}, transparent)` }} />
-          </div>
+          </div>}
 
           <div style={{ position: "absolute", bottom: 0, left: 0, right: 0, height: "100px", background: "linear-gradient(to top, #060812, transparent)", pointerEvents: "none", zIndex: 2 }} />
         </div>
@@ -535,12 +500,12 @@ export default function HomePage() {
         <div style={{ borderTop: `1px solid ${bdr}`, borderBottom: `1px solid ${bdr}` }}>
           <div style={{ maxWidth: "1200px", margin: "0 auto", display: "grid", gridTemplateColumns: isMobile ? "repeat(3,1fr)" : "repeat(3,1fr)" }}>
             {[
-              { label: "Cost to send any USDC",  value: gasCost,         color: usdc,  sub: "Flat. In dollars. Always."  },
-              { label: "Average block time",      value: finalityLive,    color: link,  sub: "Faster than a card swipe."  },
-              { label: "Active builders",         value: `${builderCnt}`, color: usdc,  sub: `across ${cityCnt} cities`   },
+              { label: "Projects listed",         value: `${listedCnt || "…"}`,      color: "#e8ecff", sub: "Teams building on Arc"     },
+              { label: "Live on mainnet",         value: `${mainnet.length || "…"}`, color: usdc,      sub: "Apps you can use today"    },
+              { label: "Cost to send any USDC",   value: gasCost,                    color: link,      sub: "Flat. In dollars. Always." },
             ].map((s, i, arr) => (
               <div key={i} style={{ padding: isMobile ? "28px 12px" : "44px 32px", textAlign: "center", borderRight: i < arr.length - 1 ? `1px solid ${bdr}` : "none" }} className="hp-stat-cell">
-                <div style={{ fontSize: isMobile ? "28px" : "42px", fontWeight: 800, letterSpacing: "-0.05em", color: s.color, lineHeight: 1, marginBottom: "12px" }}>{s.value}</div>
+                <div style={{ fontSize: isMobile ? "22px" : "42px", fontWeight: 800, letterSpacing: "-0.05em", color: s.color, lineHeight: 1, marginBottom: "12px" }}>{s.value}</div>
                 <div style={{ fontSize: "9px", fontFamily: mono, color: t3, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "4px" }}>{s.label}</div>
                 <div style={{ fontSize: "11px", color: t2 }}>{s.sub}</div>
               </div>
@@ -548,67 +513,49 @@ export default function HomePage() {
           </div>
         </div>
 
-        {/* ── BUILDER REEL ─────────────────────────────── */}
-        {projects.length > 0 && (
-          <div style={{ borderBottom: `1px solid ${bdr}` }}>
-            <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "28px 28px 0", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <div style={{ fontSize: "10px", fontFamily: mono, color: t3, textTransform: "uppercase", letterSpacing: "0.12em" }}>Building on Arc</div>
-              <a href="/ecosystem" style={{ fontSize: "11px", fontFamily: mono, color: t3, textDecoration: "none", opacity: 0.6 }}>{builderCnt} projects →</a>
-            </div>
-            <BuilderReel projects={projects} />
-          </div>
-        )}
-
-        {/* ── FEATURED BUILDERS — editorial, no card boxes ─ */}
-        {featured.length > 0 && (
-          <div style={{ maxWidth: "1200px", margin: "0 auto", padding: isMobile ? "48px 20px 0" : "96px 28px 0" }}>
-            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", marginBottom: "52px" }}>
+        {/* ── LIVE ON MAINNET — six apps, rotated daily ─ */}
+        {picks.length > 0 && (
+          <div style={{ maxWidth: "1200px", margin: "0 auto", padding: isMobile ? "56px 20px 0" : "96px 28px 0" }}>
+            <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: "16px", marginBottom: isMobile ? "24px" : "36px" }}>
               <div>
-                <div style={{ fontSize: "10px", fontFamily: mono, color: t3, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: "10px" }}>Featured Builders</div>
-                <h2 style={{ fontSize: "30px", fontWeight: 700, letterSpacing: "-0.04em", color: "#e8ecff", margin: 0 }}>Who's Building on Arc</h2>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "10px", fontFamily: mono, color: usdc, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: "10px" }}>
+                  <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: usdc, animation: "hpulse 2s infinite" }} />
+                  Live on Arc mainnet
+                </div>
+                <h2 style={{ fontSize: isMobile ? "26px" : "32px", fontWeight: 700, letterSpacing: "-0.04em", color: "#e8ecff", margin: 0 }}>Apps you can use today</h2>
               </div>
-              <a href="/ecosystem"
-                style={{ fontSize: "12px", fontFamily: mono, color: link, textDecoration: "none", opacity: 0.6, marginBottom: "4px" }}
+              <a href="/ecosystem?mainnet=1"
+                style={{ fontSize: "12px", fontFamily: mono, color: link, textDecoration: "none", opacity: 0.7, marginBottom: "6px", whiteSpace: "nowrap" }}
                 onMouseEnter={e => (e.currentTarget.style.opacity = "1")}
-                onMouseLeave={e => (e.currentTarget.style.opacity = "0.6")}>
-                View all {builderCnt} →
+                onMouseLeave={e => (e.currentTarget.style.opacity = "0.7")}>
+                See all {mainnet.length} →
               </a>
             </div>
 
-            {/* List-style editorial layout — no boxes */}
-            {featured.map((p, i) => {
-              const tw = p.twitter ? (p.twitter.startsWith("http") ? p.twitter : "https://x.com/" + p.twitter.replace("@", "")) : null
-              return (
-                <div key={p.id}
-                  style={{ display: "grid", gridTemplateColumns: isMobile ? "44px 1fr" : "72px 1fr auto", gap: isMobile ? "14px" : "28px", alignItems: "center", padding: "28px 0", borderBottom: `1px solid ${bdr}`, cursor: "pointer" }}
-                  onClick={() => p.website && window.open(p.website, "_blank")}
-                  onMouseEnter={e => (e.currentTarget.style.opacity = "0.85")}
-                  onMouseLeave={e => (e.currentTarget.style.opacity = "1")}>
-                  {/* Logo */}
-                  <div style={{ width: "100%", aspectRatio: "1", borderRadius: "14px", overflow: "hidden", background: "rgba(26,86,255,0.06)", border: `1px solid ${bdr}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "22px", fontWeight: 700, color: arc, flexShrink: 0 }}>
-                    {p.logo_url
-                      ? <img src={imageSrc(p.logo_url)} alt={p.name} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={e => (e.currentTarget.style.display = "none")} />
-                      : p.name[0]}
-                  </div>
-                  {/* Info */}
-                  <div>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "8px", flexWrap: "wrap" }}>
-                      <span style={{ fontSize: "20px", fontWeight: 700, letterSpacing: "-0.03em", color: "#e8ecff" }}>{p.name}</span>
-                      {p.badge === "official" && <span style={{ fontSize: "8px", fontFamily: mono, padding: "2px 6px", borderRadius: "4px", background: "rgba(26,86,255,0.12)", color: link, border: "1px solid rgba(26,86,255,0.25)" }}>OFFICIAL</span>}
-                      {p.badge === "verified" && <span style={{ fontSize: "8px", fontFamily: mono, padding: "2px 6px", borderRadius: "4px", background: "rgba(0,184,122,0.1)", color: usdc, border: "1px solid rgba(0,184,122,0.25)" }}>✓ VERIFIED</span>}
-                      {p.featured && <span style={{ fontSize: "8px", fontFamily: mono, padding: "2px 6px", borderRadius: "4px", background: "rgba(192,136,40,0.1)", color: "#c08828", border: "1px solid rgba(192,136,40,0.25)" }}>FEATURED</span>}
-                      <span style={{ fontSize: "9px", fontFamily: mono, padding: "2px 8px", borderRadius: "99px", background: "rgba(26,86,255,0.07)", color: link, border: `1px solid rgba(26,86,255,0.12)` }}>{p.category}</span>
+            <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr" : "repeat(3, 1fr)", gap: isMobile ? "12px" : "16px" }}>
+              {picks.map(p => (
+                <a key={p.id} href={`/ecosystem/${p.slug || p.id}`}
+                  style={{ display: "flex", flexDirection: "column", gap: "14px", padding: "22px", borderRadius: "16px", background: "#0a0e1a", border: `1px solid ${bdr}`, textDecoration: "none", color: "#e8ecff", transition: "border-color .15s, transform .15s" }}
+                  onMouseEnter={e => { e.currentTarget.style.borderColor = "rgba(26,86,255,0.35)"; e.currentTarget.style.transform = "translateY(-2px)" }}
+                  onMouseLeave={e => { e.currentTarget.style.borderColor = bdr; e.currentTarget.style.transform = "none" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+                    <div style={{ width: "48px", height: "48px", borderRadius: "12px", overflow: "hidden", flexShrink: 0, background: "rgba(26,86,255,0.08)", border: `1px solid ${bdr}`, display: "flex", alignItems: "center", justifyContent: "center", fontSize: "18px", fontWeight: 700, color: link }}>
+                      <img src={imageSrc(p.logo_url!)} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={e => (e.currentTarget.style.display = "none")} />
                     </div>
-                    <p style={{ fontSize: "13px", color: t2, lineHeight: 1.65, margin: 0, fontWeight: 300, maxWidth: "520px" }}>{p.tagline}</p>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: "17px", fontWeight: 700, letterSpacing: "-0.02em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</div>
+                      <div style={{ display: "flex", gap: "6px", marginTop: "6px", flexWrap: "wrap" }}>
+                        {(p.recognition === "official" || p.recognition === "partner") && (
+                          <span style={{ fontSize: "9px", fontFamily: mono, padding: "2px 7px", borderRadius: "5px", background: "rgba(0,217,144,0.1)", color: "#00d990", border: "1px solid rgba(0,217,144,0.25)" }}>✓ ARC {p.recognition === "official" ? "OFFICIAL" : "PARTNER"}</span>
+                        )}
+                        <span style={{ fontSize: "9px", fontFamily: mono, padding: "2px 8px", borderRadius: "99px", background: "rgba(26,86,255,0.08)", color: link, border: "1px solid rgba(26,86,255,0.14)" }}>{p.category}</span>
+                      </div>
+                    </div>
                   </div>
-                  {/* Links */}
-                  <div style={{ display: "flex", flexDirection: "column", gap: "8px", flexShrink: 0 }}>
-                    {safeExternalUrl(p.website) && <a href={safeExternalUrl(p.website)!} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} style={{ fontSize: "11px", fontFamily: mono, color: link, textDecoration: "none", opacity: 0.7, whiteSpace: "nowrap" }}>Website ↗</a>}
-                    {tw && <a href={tw} target="_blank" rel="noopener noreferrer" onClick={e => e.stopPropagation()} style={{ fontSize: "11px", fontFamily: mono, color: t2, textDecoration: "none", opacity: 0.7, whiteSpace: "nowrap" }}>Twitter ↗</a>}
-                  </div>
-                </div>
-              )
-            })}
+                  <p style={{ fontSize: "13px", color: t2, lineHeight: 1.6, margin: 0, fontWeight: 300, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.tagline}</p>
+                </a>
+              ))}
+            </div>
           </div>
         )}
 
@@ -636,33 +583,24 @@ export default function HomePage() {
             </div>
           </div>
 
-          {/* Live blocks — minimal, not a box */}
-          <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingBottom: "16px", borderBottom: `1px solid ${bdr}`, marginBottom: "0" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <div style={{ width: "6px", height: "6px", borderRadius: "50%", background: usdc, animation: "hpulse 2s infinite" }} />
-                <span style={{ fontSize: "13px", fontWeight: 600, color: "#e8ecff" }}>Live Blocks</span>
-              </div>
-              <a href={ARC_EXPLORER_URL} target="_blank" rel="noopener noreferrer" style={{ fontSize: "11px", fontFamily: mono, color: link, textDecoration: "none", opacity: 0.6 }}>Full explorer →</a>
-            </div>
-            {recentBlocks.length === 0 ? (
-              <div style={{ padding: "48px 0", textAlign: "center", fontFamily: mono, fontSize: "11px", color: t3 }}>Connecting...</div>
-            ) : recentBlocks.map((b: any, i: number) => (
-              <div key={b.number}
-                onClick={() => window.open(`${ARC_EXPLORER_URL}/block/${b.number}`, "_blank", "noopener,noreferrer")}
-                onMouseEnter={e => (e.currentTarget.style.background = "rgba(255,255,255,0.02)")}
-                onMouseLeave={e => (e.currentTarget.style.background = "transparent")}
-                style={{ display: "flex", alignItems: "center", gap: "14px", padding: "16px 10px", borderBottom: `1px solid rgba(255,255,255,0.03)`, cursor: "pointer", transition: "background .1s", borderRadius: "6px" }}>
-                <div style={{ fontFamily: mono, fontSize: "12px", color: link, fontWeight: 600, minWidth: "70px" }}>#{b.number.toLocaleString()}</div>
+          {/* New to Arc — where to go next */}
+          <div style={{ display: "flex", flexDirection: "column", justifyContent: "center" }}>
+            <div style={{ fontSize: "10px", fontFamily: mono, color: t3, textTransform: "uppercase", letterSpacing: "0.12em", marginBottom: "14px" }}>New to Arc?</div>
+            {[
+              { href: "/start", title: "Arc Beginners", sub: "What Arc is, how to get set up, and where to go first." },
+              { href: "/ecosystem?mainnet=1", title: "Apps live on mainnet", sub: "Everything you can use on Arc today, in one list." },
+              { href: "/events", title: "Events", sub: "Hackathons, calls and meetups across the Arc community." },
+            ].map(r => (
+              <a key={r.href} href={r.href}
+                style={{ display: "flex", alignItems: "center", gap: "16px", padding: "18px 4px", borderBottom: `1px solid ${bdr}`, textDecoration: "none", color: "#e8ecff", transition: "padding .15s" }}
+                onMouseEnter={e => (e.currentTarget.style.paddingLeft = "10px")}
+                onMouseLeave={e => (e.currentTarget.style.paddingLeft = "4px")}>
                 <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: "13px", color: "#e8ecff" }}>{b.txCount} transactions</div>
+                  <div style={{ fontSize: "15px", fontWeight: 600 }}>{r.title}</div>
+                  <div style={{ fontSize: "12.5px", color: t2, marginTop: "4px", fontWeight: 300 }}>{r.sub}</div>
                 </div>
-                <div style={{ fontSize: "10px", fontFamily: mono, color: t3 }}>
-                  {Math.floor(Date.now() / 1000) - b.timestamp < 60
-                    ? Math.floor(Date.now() / 1000) - b.timestamp + "s ago"
-                    : Math.floor((Date.now() / 1000 - b.timestamp) / 60) + "m ago"}
-                </div>
-              </div>
+                <span style={{ color: link, fontSize: "16px" }}>→</span>
+              </a>
             ))}
           </div>
         </div>
@@ -674,20 +612,14 @@ export default function HomePage() {
             Your home for<br />everything Arc.
           </h2>
           <div style={{ display: "flex", gap: "12px", justifyContent: "center", flexWrap: "wrap" }}>
-            <a href={ARC_EXPLORER_URL} target="_blank" rel="noopener noreferrer" style={{ height: "46px", padding: "0 32px", background: arc, color: "#fff", fontSize: "14px", fontWeight: 600, borderRadius: "10px", textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
-              Explore the Chain
+            <a href="/ecosystem" style={{ height: "46px", padding: "0 32px", background: arc, color: "#fff", fontSize: "14px", fontWeight: 600, borderRadius: "10px", textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
+              Explore projects
             </a>
-            <a href="/ecosystem" style={{ height: "46px", padding: "0 32px", background: "transparent", color: "#e8ecff", fontSize: "14px", fontWeight: 500, borderRadius: "10px", textDecoration: "none", display: "inline-flex", alignItems: "center", border: `1px solid rgba(255,255,255,0.1)` }}>
-              Browse Ecosystem
+            <a href="/ecosystem#submit" style={{ height: "46px", padding: "0 32px", background: "transparent", color: "#e8ecff", fontSize: "14px", fontWeight: 500, borderRadius: "10px", textDecoration: "none", display: "inline-flex", alignItems: "center", border: `1px solid rgba(255,255,255,0.1)` }}>
+              List your project
             </a>
           </div>
-          {/* Submit is a niche founder action, so it's a quiet link, not a third
-              button that points at the same /ecosystem page as "Browse". */}
-          <a href="/ecosystem#submit" style={{ display: "inline-block", marginTop: "24px", fontSize: "13px", fontFamily: mono, color: t2, textDecoration: "none", transition: "color .12s" }}
-            onMouseEnter={e => (e.currentTarget.style.color = link)}
-            onMouseLeave={e => (e.currentTarget.style.color = t2)}>
-            Building on Arc? List your project →
-          </a>
+          <p style={{ marginTop: "24px", fontSize: "12px", fontFamily: mono, color: t3 }}>Listing is free.</p>
         </div>
 
       </div>
@@ -695,7 +627,6 @@ export default function HomePage() {
       <style>{`
         @keyframes hpulse  { 0%,100%{opacity:1} 50%{opacity:.3} }
         @keyframes hfloat  { 0%,100%{transform:translateX(-50%) translateY(0)} 50%{transform:translateX(-50%) translateY(-6px)} }
-        @keyframes reelScroll { 0%{transform:translateX(0)} 100%{transform:translateX(-50%)} }
       `}</style>
     </ArcLayout>
   )

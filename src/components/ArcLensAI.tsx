@@ -750,9 +750,11 @@ export default function ArcLensAI() {
     if (open) setTimeout(() => inputRef.current?.focus(), 80)
   }, [open])
 
-  // First-visit invitation — appears shortly after load, once per device.
+  // Invitation — appears shortly after load, once per visit, until the person
+  // closes it or opens Lens AI (then it rests for a week).
   useEffect(() => {
     try {
+      if (sessionStorage.getItem(AI_NUDGE_KEY)) return // already shown this visit
       if (localStorage.getItem(AI_STORE_KEY)) return // returning, active user → no nag
       const seen = JSON.parse(localStorage.getItem(AI_NUDGE_KEY) || "null")
       if (seen && Date.now() - (seen.at || 0) < AI_NUDGE_REARM_MS) return
@@ -761,12 +763,13 @@ export default function ArcLensAI() {
     return () => clearTimeout(t)
   }, [])
 
-  // Auto-retire the invitation if ignored, and remember we showed it.
+  // Auto-retire the invitation if ignored. It comes back on the next visit;
+  // only closing it or opening Lens AI rests it for a week.
   useEffect(() => {
     if (!nudge) return
     const t = setTimeout(() => {
       setNudge(false)
-      try { localStorage.setItem(AI_NUDGE_KEY, JSON.stringify({ at: Date.now() })) } catch {}
+      try { sessionStorage.setItem(AI_NUDGE_KEY, "1") } catch {}
     }, 15000)
     return () => clearTimeout(t)
   }, [nudge])

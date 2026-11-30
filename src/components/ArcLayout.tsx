@@ -6,6 +6,7 @@ import ArcLensAI from "@/components/ArcLensAI"
 import WalletPanel from "@/components/WalletPanel"
 import { ADD_CHAIN_PARAMS, ARC_CHAIN_ID, ARC_CHAIN_NAME, ARC_EXPLORER_URL } from "@/lib/constants"
 import { isLockedBlob } from "@/lib/imageSrc"
+import HeaderSearch from "@/components/HeaderSearch"
 
 const NAV = [
   { section: "", items: [
@@ -39,7 +40,6 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
   // The header no longer polls the network (the explorer was retired), so the
   // Live mark is static.
   const connected = true
-  const [searchQ, setSearchQ]         = useState("")
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [copied, setCopied]           = useState(false)
 
@@ -75,7 +75,6 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
   const myProject   = useArcStore(s => s.myProject)
   const setWallet   = useArcStore(s => s.setWallet)
   const clearWallet = useArcStore(s => s.clearWallet)
-  const searchRef = useRef<HTMLInputElement>(null)
   const sdkRef    = useRef<any>(null)
 
   // Builder profile mini-card
@@ -639,17 +638,6 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
     return () => document.removeEventListener("mousedown", handleClick)
   }, [sidebarOpen])
 
-  function handleSearch(e: React.FormEvent) {
-    e.preventDefault()
-    const q = searchQ.trim().replace(/\s/g, "")
-    if (!q) return
-    setSearchQ("")
-    if (/^0x[0-9a-fA-F]{40}$/i.test(q)) { window.open(`${ARC_EXPLORER_URL}/address/${q}`, "_blank", "noopener,noreferrer"); return }
-    if (/^0x[0-9a-fA-F]{64}$/i.test(q)) { window.open(`${ARC_EXPLORER_URL}/tx/${q}`, "_blank", "noopener,noreferrer"); return }
-    if (/^\d+$/.test(q)) { window.open(`${ARC_EXPLORER_URL}/block/${q}`, "_blank", "noopener,noreferrer"); return }
-    window.open(`${ARC_EXPLORER_URL}/search-results?q=${encodeURIComponent(q)}`, "_blank", "noopener,noreferrer")
-  }
-
   function addNetwork() {
     if (!(window as any).ethereum) { alert("No wallet detected"); return }
     ;(window as any).ethereum.request({
@@ -902,23 +890,8 @@ export default function ArcLayout({ children, active, lockDark }: { children: Re
             <span style={{ fontSize: "10px", fontFamily: mono, color: connected ? usdc : t3 }}>Live</span>
           </div>
 
-          {/* SEARCH — hidden on mobile; Lens AI covers tx/address lookups there */}
-          <form onSubmit={handleSearch} className="hide-sm" style={{ flex: 1, maxWidth: "560px" }}>
-            <div style={{ position: "relative" }}>
-              <input
-                ref={searchRef}
-                value={searchQ}
-                onChange={e => setSearchQ(e.target.value)}
-                placeholder="Search addresses, tx, blocks…"
-                style={{ width: "100%", height: "34px", background: "var(--surf2, #0e1224)", border: "1px solid " + bdr, borderRadius: "8px", padding: "0 12px 0 34px", fontSize: "12px", fontFamily: mono, color: t1, outline: "none", transition: "border-color .12s" }}
-                onFocus={e => (e.currentTarget.style.borderColor = "rgba(26,86,255,0.4)")}
-                onBlur={e => (e.currentTarget.style.borderColor = bdr)}
-              />
-              <svg style={{ position: "absolute", left: "10px", top: "50%", transform: "translateY(-50%)", opacity: .35 }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={t1} strokeWidth="2">
-                <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-              </svg>
-            </div>
-          </form>
+          {/* SEARCH — projects and builders; hidden on mobile, where Lens AI covers lookups */}
+          <HeaderSearch />
 
           <div style={{ flex: 1 }} />
 
